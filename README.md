@@ -13,8 +13,8 @@ existing interpreter.
 
 ## Features
 
-- **Complete instruction set**: all 35 opcodes, validated against the Timendus test suite
-- **Configurable quirk profiles**: COSMAC VIP or SUPER-CHIP behaviour for the ambiguous instructions
+- **Complete instruction set**: every standard opcode, validated against the Timendus test suite (`0NNN` native-code calls are ignored, as in other modern interpreters)
+- **Configurable quirk profiles**: COSMAC VIP or SUPER-CHIP behaviour for the ambiguous instructions, both passing the Timendus quirks test
 - **Accurate timing**: a fixed-timestep loop keeps the 60 Hz timers exact and independent of a configurable CPU speed
 - **Sound**: square-wave beeper generated in SDL's audio callback
 - **Built-in debugger**: pause, single-step, live disassembly, and register dumps
@@ -132,7 +132,7 @@ included under `roms/bin/`:
 | `4-flags` | 45 / 45 flag checks pass |
 | `6-keypad` | Passes all three sections |
 | `7-beep` | Passes |
-| `5-quirks` | Reports behaviour matching the selected profile |
+| `5-quirks` | All 6 checks pass under both the COSMAC VIP and SUPER-CHIP profiles |
 | `8-scrolling` | Not supported — requires SUPER-CHIP display modes |
 
 ![The corax+ test display](docs/corax+.png)
@@ -150,6 +150,7 @@ are supported and selectable at runtime.
 | `FX55` / `FX65` | `I` advances by `X+1` | `I` is left unchanged |
 | `BNNN` | Jump to `NNN + V0` | Jump to `XNN + VX` |
 | `8XY1` / `8XY2` / `8XY3` | `VF` is reset to zero | `VF` is untouched |
+| `DXYN` | Waits for the next 60 Hz frame before continuing | Draws without waiting |
 
 The default is the COSMAC VIP profile, which matches most ROMs on the
 [CHIP-8 Archive](https://johnearnest.github.io/chip8Archive/). Each entry there
@@ -174,6 +175,14 @@ fixed-size chunks, so the timers tick exactly 60 times per second regardless of
 how irregular frame times are, and the CPU rate stays independent of the display
 rate. Elapsed time is clamped to 250 ms so that a long stall (dragging the
 window, or pausing in a debugger) cannot trigger a runaway catch-up loop.
+
+**Display wait and key input follow the original hardware.** On the COSMAC VIP a
+sprite draw waited for the next vertical blank, so under that profile execution
+pauses after `DXYN` until the next 60 Hz tick, capping drawing at one sprite per
+frame as period games expect. `FX0A` completes when the key is released rather
+than when it is pressed, so a single press is never read twice. Single-stepping
+in the debugger skips any pending display wait, so every step executes exactly
+one instruction.
 
 **The framebuffer stores 32-bit pixels rather than bits.** A monochrome 64×32
 display needs only 2048 bits, but storing each pixel in the format SDL expects

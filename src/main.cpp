@@ -112,6 +112,7 @@ int main(int argc, char* argv[]) {
             if (paused) {
                 cycleAccumulator = 0.0; // don't bank time while stopped
                 if (input.step) {
+                    chip8.endDisplayWait();     // a step always executes one instruction
                     const uint16_t pc = chip8.programCounter();
                     std::printf("%03X: %04X  %s\n",
                         pc, opcodeAt(chip8, pc), disassemble(opcodeAt(chip8, pc)).c_str());

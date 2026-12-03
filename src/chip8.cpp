@@ -86,9 +86,15 @@ void Chip8::tickTimers() {
     if (soundTimer > 0) {
         --soundTimer;
     }
+    waitingForVBlank = false;
 }
 
 void Chip8::cycle() {
+    // Display-wait quirk: after a draw, the COSMAC VIP halts until the next frame.
+    if (waitingForVBlank) {
+        return;
+    }
+
     const uint16_t opcode = static_cast<uint16_t>(
         (readMemory(pc) << 8) | readMemory(static_cast<uint16_t>(pc + 1)));
     pc += 2;
@@ -221,10 +227,11 @@ void Chip8::cycle() {
                 }
 
                 case 0x000E: {  // 8XYE: VX <<= 1, VF = bit shifted out
-                    const uint8_t flag = static_cast<uint8_t>((V[x] & 0x80) >> 7);
-                    V[x] =  static_cast<uint8_t>(V[x] << 1);
+                    const uint8_t source = quirks.shiftUsesVY ? V[y] : V[x];
+                    const uint8_t flag = static_cast<uint8_t>((source & 0x80) >> 7);
+                    V[x] = static_cast<uint8_t>(source << 1);
                     V[0xF] = flag;
-                    break;  // note: VY was intentionally unused (modern quirk)
+                    break;
                 }
 
                 default:
@@ -293,6 +300,9 @@ void Chip8::cycle() {
                 }
             }
 
+            if (quirks.displayWait) {
+                waitingForVBlank = true;    // at most one draw per frame
+            }
             break;
         }
 
@@ -359,19 +369,26 @@ void Chip8::cycle() {
                     for (uint8_t i = 0; i <= x; ++i) {
                         V[i] = readMemory(I + i);
                     }
+                    if (quirks.loadStoreIncrementsI) {
+                        I = static_cast<uint16_t>(I + x + 1);
+                    }
                     break;
-                
-                case 0x000A: {  // FX0A: wait for a key press, store it in VX
-                    bool pressed = false;
-                    for (uint8_t k = 0; k < KEY_COUNT; ++k) {
-                        if (keypad[k] != 0) {
-                            V[x] = k;
-                            pressed = true;
-                            break;
+
+                case 0x000A: {  // FX0A: wait for a key press and release, store it in VX
+                    if (pendingKey < 0) {
+                        for (uint8_t k = 0; k < KEY_COUNT; ++k) {
+                            if (keypad[k] != 0) {
+                                pendingKey = k;
+                                break;
+                            }
                         }
                     }
-                    if (!pressed) {
-                        pc -= 2;    // re-run this instructino next cycle
+                    // Like the COSMAC VIP, complete on release so one press is read once.
+                    if (pendingKey >= 0 && keypad[static_cast<std::size_t>(pendingKey)] == 0) {
+                        V[x] = static_cast<uint8_t>(pendingKey);
+                        pendingKey = -1;
+                    } else {
+                        pc -= 2;    // re-run this instruction next cycle
                     }
                     break;
                 }

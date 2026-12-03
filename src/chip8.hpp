@@ -11,9 +11,10 @@ struct Quirks {
     bool loadStoreIncrementsI = true;   // FX55/FX65 advances I by X+1
     bool jumpUsesVX = false;            // BNNN -> BXNN
     bool logicResetsVF = true;          // 8XY1/2/3 zero VF
+    bool displayWait = true;            // DXYN waits for the next 60 Hz frame
 
     static Quirks chip8() { return Quirks{}; }
-    static Quirks superChip() { return Quirks{ false, false, true, false}; }
+    static Quirks superChip() { return Quirks{ false, false, true, false, false }; }
 };
 
 
@@ -52,7 +53,12 @@ public:
 
     std::array<uint8_t, KEY_COUNT>& keypadState() { return keypad; }
     
+    // Called at 60 Hz. Decrements the timers and ends any display wait,
+    // as the COSMAC VIP's vertical-blank interrupt did.
     void tickTimers();
+
+    // Lets the debugger single-step past a pending display wait.
+    void endDisplayWait() { waitingForVBlank = false; }
 
     bool isBeeping() const { return soundTimer > 0; }
 
@@ -69,6 +75,9 @@ private:
     uint8_t sp{};   // Stack Pointer
     uint8_t delayTimer{};
     uint8_t soundTimer{};
+
+    bool waitingForVBlank{};    // display-wait quirk: set by DXYN, cleared at 60 Hz
+    int pendingKey = -1;        // FX0A: key that went down, waiting for its release
 
     std::array<bool, MEMORY_SIZE> reportedUnknown{};
 
